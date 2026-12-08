@@ -139,6 +139,7 @@ async function refresh() { S = await api('GET', '/state'); render(); }
 const NAV = [
   ['providers', 'Providers', () => S.providers.length],
   ['access', 'Access', () => S.tokens.length],
+  ['allowed', 'Allowed', () => S.allow.length],
   ['models', 'Models'],
   ['playground', 'Playground'],
   ['activity', 'Activity'],
@@ -149,7 +150,7 @@ const NAV = [
 
 function render() {
   clearInterval(pollTimer);
-  const views = { providers: pageProviders, access: pageAccess, models: pageModels, playground: pagePlayground, activity: pageActivity, usage: pageUsage, drains: pageDrains, settings: pageSettings };
+  const views = { providers: pageProviders, access: pageAccess, allowed: pageAllowed, models: pageModels, playground: pagePlayground, activity: pageActivity, usage: pageUsage, drains: pageDrains, settings: pageSettings };
   const view = (views[page] || pageProviders)();
   $app.replaceChildren(h('div', { class: 'shell' },
     h('aside', { class: 'rail' },
@@ -561,6 +562,77 @@ function pageActivity() {
     stats, chart,
     h('div', { class: 'toolbar' }, provSel, h('label', { class: 'row small', for: 'errs' }, errBox, 'Errors only')),
     table,
+  ];
+}
+
+/* ---------- allowed models ---------- */
+const canonOf = n => n.toLowerCase().replace(/:free$/, '').split('/').pop();
+const alw = { data: null, avail: [], tests: {}, q: '' };
+
+function pageAllowed() {
+  const list = h('div', { class: 'panel scroll' });
+  const add = h('input', { type: 'text', list: 'alw-avail', class: 'mono', placeholder: 'Add a model', 'aria-label': 'Add a model', autocomplete: 'off', style: 'max-width:280px' });
+  const dl = h('datalist', { id: 'alw-avail' });
+  const save = (names, msg) => act(async () => { await api('PUT', '/allow', { models: names }); alw.data = null; }, msg);
+
+  async function test(k, btn) {
+    btn.disabled = true; alw.tests[k] = { t: 'Testing…' }; paint();
+    const t0 = Date.now();
+    try {
+      const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Wackrouter': '1' },
+        body: JSON.stringify({ model: k, messages: [{ role: 'user', content: 'Say hi in 3 words.' }], max_tokens: 30 }) });
+      alw.tests[k] = res.ok ? { t: 'Works · ' + ((Date.now() - t0) / 1000).toFixed(1) + 's', ok: true } : { t: 'HTTP ' + res.status, bad: true };
+    } catch (e) { alw.tests[k] = { t: e.message, bad: true }; }
+    paint();
+  }
+
+  function paint() {
+    const d = alw.data;
+    if (!d) { list.replaceChildren(h('p', { class: 'muted', style: 'padding:14px' }, 'Loading…')); return; }
+    const q = alw.q.trim().toLowerCase();
+    const names = S.allow.filter(k => !q || k.includes(q));
+    if (!S.allow.length) { list.replaceChildren(h('div', { class: 'empty' }, h('h2', null, 'Allowlist is empty'), h('p', { class: 'muted' }, 'Every model from every provider is offered. Add a model above to limit what the proxy serves.'))); return; }
+    list.replaceChildren(h('table', null,
+      h('thead', null, h('tr', null, ['Model', 'Served by', 'Price per 1M', 'Last 24h', 'Test', ''].map(t => h('th', null, t)))),
+      h('tbody', null, names.map(k => {
+        const ms = d.models.filter(m => canonOf(m.model) === k && (m.listed || m.req));
+        const req = ms.reduce((a, m) => a + m.req, 0), err = ms.reduce((a, m) => a + m.err, 0);
+        const priced = ms.filter(m => m.priced);
+        const free = priced.length && priced.every(m => !(m.in || m.out));
+        const t = alw.tests[k];
+        const btn = h('button', { class: 'btn quiet', onclick: e => test(k, e.target) }, 'Test');
+        return h('tr', null,
+          h('td', null, h('b', { class: 'mono' }, k)),
+          h('td', null, ms.length ? ms.map(m => h('span', { class: 'chip', title: m.model }, m.provider)) : h('span', { class: 'chip bad' }, 'no provider')),
+          h('td', { class: 'muted' }, !priced.length ? 'unknown' : free ? 'Free' : money(Math.min(...priced.map(m => m.in || 0))) + ' in / ' + money(Math.min(...priced.map(m => m.out || 0))) + ' out'),
+          h('td', null, req ? h('span', { class: 'chip ' + ((req - err) / req >= .95 ? 'ok' : (req - err) / req >= .7 ? 'warn' : 'bad') }, Math.round((req - err) / req * 100) + '% of ' + req) : h('span', { class: 'chip' }, 'no data')),
+          h('td', null, btn, t && [' ', h('span', { class: 'small ' + (t.ok ? '' : t.bad ? 'danger' : 'muted') }, t.t)]),
+          h('td', null, h('button', { class: 'btn quiet danger', onclick: () => save(S.allow.filter(x => x !== k), 'Removed ' + k) }, 'Remove')));
+      }))));
+  }
+
+  const search = h('input', { type: 'search', placeholder: 'Filter', 'aria-label': 'Filter allowed models', value: alw.q, style: 'max-width:200px' });
+  search.addEventListener('input', () => { alw.q = search.value; paint(); });
+  const addBtn = h('button', { class: 'btn primary', onclick: () => {
+    const k = canonOf(add.value.trim());
+    if (!k) { add.focus(); return; }
+    if (S.allow.includes(k)) { toast('Already allowed', true); return; }
+    save([...S.allow, k], 'Added ' + k);
+  } }, 'Add');
+  paint();
+
+  Promise.all([api('GET', '/model-stats?hours=24'), api('GET', '/allow')]).then(([st, al]) => {
+    alw.data = st;
+    const have = new Set(S.allow);
+    dl.replaceChildren(...[...new Set((al.available || []).map(canonOf))].filter(k => !have.has(k)).sort().map(k => h('option', { value: k })));
+    paint();
+  }).catch(e => list.replaceChildren(h('p', { class: 'muted', style: 'padding:14px' }, e.message)));
+
+  return [
+    h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Allowed models'),
+      h('p', { class: 'muted' }, 'Only these models are offered and routed. Wackrouter picks the provider for each one and falls over to the next on errors.'))),
+    h('div', { class: 'toolbar' }, add, dl, addBtn, search),
+    list,
   ];
 }
 
