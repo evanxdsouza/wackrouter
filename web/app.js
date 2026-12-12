@@ -603,7 +603,7 @@ function pageAllowed() {
         const btn = h('button', { class: 'btn quiet', onclick: e => test(k, e.target) }, 'Test');
         return h('tr', null,
           h('td', null, h('b', { class: 'mono' }, k)),
-          h('td', null, ms.length ? ms.map(m => h('span', { class: 'chip', title: m.model }, m.provider)) : h('span', { class: 'chip bad' }, 'no provider')),
+          h('td', null, ms.length ? ms.map(m => { const x = S.expiry && S.expiry[m.provider + '/' + m.model]; return h('span', { class: 'chip', title: m.model }, m.provider + (x ? ' · until ' + new Date(x).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '')); }) : h('span', { class: 'chip bad' }, 'no provider')),
           h('td', { class: 'muted' }, !priced.length ? 'unknown' : free ? 'Free' : money(Math.min(...priced.map(m => m.in || 0))) + ' in / ' + money(Math.min(...priced.map(m => m.out || 0))) + ' out'),
           h('td', null, req ? h('span', { class: 'chip ' + ((req - err) / req >= .95 ? 'ok' : (req - err) / req >= .7 ? 'warn' : 'bad') }, Math.round((req - err) / req * 100) + '% of ' + req) : h('span', { class: 'chip' }, 'no data')),
           h('td', null, btn, t && [' ', h('span', { class: 'small ' + (t.ok ? '' : t.bad ? 'danger' : 'muted') }, t.t)]),

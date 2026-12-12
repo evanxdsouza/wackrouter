@@ -87,6 +87,19 @@ func main() {
 		}
 	}()
 
+	go func() { // when a model's expiry passes, rebuild the model list and routes without a restart
+		seen := st.ExpiredCount()
+		for range time.Tick(time.Minute) {
+			if n := st.ExpiredCount(); n != seen {
+				seen = n
+				s.invalidateModels()
+				s.mcMu.Lock()
+				s.route = nil
+				s.mcMu.Unlock()
+			}
+		}
+	}()
+
 	log.Printf("wackrouter listening on %s (data: %s)", addr, dir)
 	if gen != "" {
 		log.Printf("admin password (shown once, change it in Settings): %s", gen)
@@ -131,6 +144,7 @@ func (s *Server) routes() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(s.buildModels(r.Context()))
 	}))
+	mux.HandleFunc("PUT /api/expiry", a(s.apiExpiry))
 	mux.HandleFunc("GET /api/model-stats", a(s.apiModelStats))
 	mux.HandleFunc("GET /api/usage", a(s.apiUsage))
 	mux.HandleFunc("POST /api/chat", a(s.apiChat))
@@ -488,6 +502,25 @@ func (s *Server) apiTestSink(w http.ResponseWriter, r *http.Request) {
 		res["error"] = err.Error()
 	}
 	jsonOut(w, res)
+}
+
+func (s *Server) apiExpiry(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Expiry map[string]int64 `json:"expiry"`
+	}
+	if readJSON(r, &in) != nil {
+		jsonErr(w, 400, "bad json")
+		return
+	}
+	if err := s.store.SetExpiry(in.Expiry); err != nil {
+		jsonErr(w, 400, err.Error())
+		return
+	}
+	s.invalidateModels()
+	s.mcMu.Lock()
+	s.route = nil
+	s.mcMu.Unlock()
+	jsonOut(w, ok{})
 }
 
 func (s *Server) apiAllow(w http.ResponseWriter, r *http.Request) {

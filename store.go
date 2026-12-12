@@ -75,7 +75,8 @@ type Data struct {
 	Tokens          []Token           `json:"tokens"`
 	Aliases         map[string]string `json:"aliases"`
 	DefaultProvider string            `json:"default_provider"`
-	Allow           []string          `json:"allow,omitempty"` // global model allowlist (canonical names); empty = every model
+	Allow           []string          `json:"allow,omitempty"`  // global model allowlist (canonical names); empty = every model
+	Expiry          map[string]int64  `json:"expiry,omitempty"` // "provider/model" -> unix ms after which that provider stops offering the model
 	Sinks           []Sink            `json:"sinks"`
 	PassHash        string            `json:"pass_hash,omitempty"`
 	PassSalt        string            `json:"pass_salt,omitempty"`
@@ -692,6 +693,7 @@ type State struct {
 	Aliases   map[string]string `json:"aliases"`
 	Default   string            `json:"default_provider"`
 	Allow     []string          `json:"allow"`
+	Expiry    map[string]int64  `json:"expiry"`
 	Sinks     []apiSink         `json:"sinks"`
 	EnvPass   bool              `json:"env_password"`
 }
@@ -699,7 +701,7 @@ type State struct {
 func (s *Store) Snapshot() State {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	st := State{Providers: []apiProvider{}, Tokens: []apiToken{}, Aliases: map[string]string{}, Default: s.D.DefaultProvider, Allow: append([]string{}, s.D.Allow...), EnvPass: os.Getenv("WACKROUTER_PASSWORD") != "", Sinks: s.sinkSnapshot()}
+	st := State{Providers: []apiProvider{}, Tokens: []apiToken{}, Aliases: map[string]string{}, Default: s.D.DefaultProvider, Allow: append([]string{}, s.D.Allow...), Expiry: s.expiryCopy(), EnvPass: os.Getenv("WACKROUTER_PASSWORD") != "", Sinks: s.sinkSnapshot()}
 	for k, v := range s.D.Aliases {
 		st.Aliases[k] = v
 	}
@@ -721,6 +723,8 @@ func (s *Store) Snapshot() State {
 }
 
 // AllowedModels returns the provider's model allowlist as a set, or nil when every model is allowed.
+// Entries past their expiry are dropped; a list whose entries have all expired stays an empty,
+// non-nil set so the provider offers nothing rather than everything.
 func (s *Store) AllowedModels(slug string) map[string]bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -728,9 +732,51 @@ func (s *Store) AllowedModels(slug string) map[string]bool {
 	if i < 0 || len(s.D.Providers[i].Models) == 0 {
 		return nil
 	}
+	now := time.Now().UnixMilli()
 	m := make(map[string]bool, len(s.D.Providers[i].Models))
 	for _, id := range s.D.Providers[i].Models {
+		if at, ok := s.D.Expiry[slug+"/"+id]; ok && at > 0 && now >= at {
+			continue
+		}
 		m[id] = true
 	}
 	return m
+}
+
+func (s *Store) expiryCopy() map[string]int64 {
+	m := make(map[string]int64, len(s.D.Expiry))
+	for k, v := range s.D.Expiry {
+		m[k] = v
+	}
+	return m
+}
+
+// SetExpiry merges "provider/model" -> unix ms deadlines; a value <= 0 clears that entry.
+func (s *Store) SetExpiry(in map[string]int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.D.Expiry == nil {
+		s.D.Expiry = map[string]int64{}
+	}
+	for k, v := range in {
+		if v <= 0 {
+			delete(s.D.Expiry, k)
+		} else {
+			s.D.Expiry[k] = v
+		}
+	}
+	return s.save()
+}
+
+// ExpiredCount is how many deadlines have passed; the server rebuilds its routes when it changes.
+func (s *Store) ExpiredCount() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	now, n := time.Now().UnixMilli(), 0
+	for _, v := range s.D.Expiry {
+		if now >= v {
+			n++
+		}
+	}
+	return n
 }
