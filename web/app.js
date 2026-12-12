@@ -1,3 +1,8 @@
+// Christmas theme: on from 1 Dec 2026 until midnight on New Year's Day (local time), then reverts by itself.
+const xmasOn = () => { const n = Date.now(); return n >= new Date(2026, 11, 1) && n < new Date(2027, 0, 1); };
+const applyXmas = () => document.documentElement.classList.toggle('xmas', xmasOn());
+applyXmas(); setInterval(() => { const was = document.documentElement.classList.contains('xmas'); applyXmas(); if (was !== xmasOn() && typeof render === 'function') render(); }, 60000);
+
 (() => {
 'use strict';
 
@@ -72,7 +77,11 @@ function mascot() {
     eye(23), eye(41),
     svg('path', { d: 'M26 43q6 5.5 12 0', style: st + ';fill:none' }),
     svg('circle', { cx: 14, cy: 49, r: 1.8, style: 'fill:#3dd997' }),
-    svg('circle', { cx: 50, cy: 49, r: 1.8, style: 'fill:#ff6fb5' }));
+    svg('circle', { cx: 50, cy: 49, r: 1.8, style: 'fill:#ff6fb5' }),
+    xmasOn() && svg('g', { class: 'hat' },
+      svg('path', { d: 'M12 17Q14 -2 34 2Q46 4 50 17Z', style: `fill:#d62839;stroke:${ink};stroke-width:3;stroke-linejoin:round` }),
+      svg('rect', { x: 8, y: 13, width: 48, height: 9, rx: 4.5, style: `fill:#fffaf0;stroke:${ink};stroke-width:3` }),
+      svg('circle', { cx: 47, cy: 3, r: 5, style: `fill:#fffaf0;stroke:${ink};stroke-width:2.5` })));
 }
 // googly eyes: pupils chase the cursor
 document.addEventListener('mousemove', e => {

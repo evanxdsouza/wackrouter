@@ -280,3 +280,61 @@ dialog { max-height: calc(100vh - 32px); overflow-y: auto; }
 .heat i { aspect-ratio: 1; min-height: 12px; border-radius: 4px; background: var(--sunk); border: 1px solid var(--line); }
 .heat .hl { text-align: left; }
 .phead { padding: 14px 16px 8px; }
+
+/* ---------- Christmas theme: on until New Year (toggled in app.js) ---------- */
+html.xmas {
+  --bg: #0f3b2a;
+  --panel: #fffaf0;
+  --sunk: #f4e8d2;
+  --ink: #2a0d12;
+  --ink2: #6b4a4e;
+  --line: #e8d6b8;
+  --edge: #2a0d12;
+  --shadow: #5e0f1c;
+  --lemon: #f4c542;
+  --pink: #d62839;
+  --mint: #2f9e63;
+  --sky: #9fd8e8;
+  --on-accent: #fffaf0;
+  --brass: #f4c542;
+  --brass-ink: #5c4300;
+  --brass-wash: #fbe9a6;
+  --ok: #17663f;
+  --bad: #b3202e;
+  --bad-wash: #ffd9d4;
+  --ok-wash: #cdeed9;
+  color-scheme: light;
+}
+html.xmas .nav a[aria-current="page"] { background: var(--pink); color: #fffaf0; }
+html.xmas .btn.primary { background: var(--pink); color: #fffaf0; }
+html.xmas .rail {
+  background:
+    repeating-linear-gradient(135deg, #d62839 0 10px, #fffaf0 10px 20px) left top / 8px 100% no-repeat,
+    #0b2e21;
+  color: #fffaf0;
+  padding-left: 22px;
+  border-right-color: #f4c542;
+}
+html.xmas .rail .foot, html.xmas .rail .nav a { color: #e9f3ec; }
+html.xmas .nav a:hover { background: #17503a; }
+html.xmas .nav a[aria-current="page"] { color: #fffaf0; border-color: #f4c542; box-shadow: 3px 3px 0 #5e0f1c; }
+html.xmas h1 { color: #fffaf0; text-shadow: 2px 2px 0 #5e0f1c; }
+html.xmas .page-head .muted { color: #cfe6d8; }
+html.xmas .panel { border-color: #f4c542; }
+html.xmas .panel h2, html.xmas .panel h3 { color: var(--ink); }
+html.xmas .count { background: #f4c542; color: #2a0d12; }
+html.xmas .msum, html.xmas .toolbar { color: var(--ink); }
+html.xmas body::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50; opacity: .8;
+  background-image:
+    radial-gradient(3px 3px at 10% 20%, #fff 90%, transparent),
+    radial-gradient(2px 2px at 30% 70%, #fff 90%, transparent),
+    radial-gradient(3px 3px at 55% 35%, #fff 90%, transparent),
+    radial-gradient(2px 2px at 75% 85%, #fff 90%, transparent),
+    radial-gradient(3px 3px at 90% 50%, #fff 90%, transparent),
+    radial-gradient(2px 2px at 45% 10%, #fff 90%, transparent);
+  background-size: 360px 420px;
+  animation: snowfall 22s linear infinite;
+}
+@keyframes snowfall { to { background-position: 40px 420px; } }
+@media (prefers-reduced-motion: reduce) { html.xmas body::before { animation: none; } }
